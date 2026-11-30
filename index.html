@@ -1,0 +1,34 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><title>量化研究圖譜</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f8f6;color:#172b22;font:16px/1.65 "PingFang TC","Microsoft JhengHei",system-ui,sans-serif}main{max-width:510px;margin:clamp(42px,14vh,150px) auto;padding:0 24px}h1{font-family:"Songti TC",serif;font-size:2.35rem;line-height:1.3;margin:0 0 12px}p{color:#52665b}form{border-top:2px solid #246045;padding-top:20px}label{display:block;font-weight:650}input,button,a{font:inherit}input{width:100%;padding:10px;border:1px solid #9aafa1;border-radius:6px;margin:6px 0 12px}button,.action{display:inline-block;background:#175644;color:white;border:none;text-decoration:none;border-radius:6px;padding:8px 14px;cursor:pointer}.status{color:#774019;min-height:1.5em}#reader{height:100vh;height:100dvh;display:flex;flex-direction:column}#reader>header{background:#fff;border-bottom:1px solid #cad7ce;padding:6px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}#reader>header strong{margin-right:auto}#reader iframe{border:0;width:100%;flex:1;min-height:0}.plain{color:#155443}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #266daa} [hidden]{display:none!important}
+</style></head><body><main id="gate"><h1>量化研究圖譜</h1><p>使用完整閱讀連結可直接進入，也可以在此輸入閱讀碼。</p><form id="unlock"><label for="code">閱讀碼</label><input id="code" type="password" required autocomplete="off" autocapitalize="none" spellcheck="false"><button type="submit">開啟圖譜</button></form><p id="state" role="status" aria-live="polite"></p></main>
+<section id="reader" hidden><header><strong id="sourceTitle">原始 PDF</strong><a id="native" class="plain">在瀏覽器開啟 PDF</a><a class="action" id="download">下載 PDF</a></header><iframe id="pdfFrame" title="PDF 原始頁面"></iframe></section>
+<script>
+(()=>{'use strict';
+const get=id=>document.getElementById(id),storeName='quant-atlas-reader-v1',params=new URLSearchParams(location.search),page=Math.max(1,Number.parseInt(params.get('page'),10)||1),id=params.get('pdf');
+const hash=location.hash.startsWith('#open=')?new URLSearchParams(location.hash.slice(1)).get('open'):null;
+let last='';try{last=sessionStorage.getItem(storeName)||''}catch{}
+const code=hash||last;
+async function openAtlas(code){
+ if(!code)return;const button=get('unlock').querySelector('button');button.disabled=true;get('state').textContent=id?'正在開啟原始 PDF…':'正在開啟圖譜…';
+ try{
+  if(id&&!/^\d{3}[ab]?$/.test(id))throw Error('找不到這份筆記。');
+  const filename=id?'papers-'+Math.floor(Number(id.slice(0,3))/10)+'.bin':'atlas.bin';
+  const response=await fetch(filename);if(!response.ok)throw Error('檔案還未載入，請稍後再試。');
+  const encrypted=new Uint8Array(await response.arrayBuffer());
+  const seed=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code));
+  const key=await crypto.subtle.importKey('raw',seed,{name:'AES-GCM'},false,['decrypt']);
+  let plain;try{plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:encrypted.subarray(0,12)},key,encrypted.subarray(12));}catch{throw Error('閱讀碼不符，請開啟完整閱讀連結或重新輸入。');}
+  window.quantAtlasReadCode=code;try{sessionStorage.setItem(storeName,code);}catch{}
+  if(hash)history.replaceState(null,'',location.pathname+location.search);
+  if(!id){const html=new TextDecoder().decode(plain);document.open();document.write(html);document.close();return;}
+  const bytes=new Uint8Array(plain),m=new DataView(plain).getUint32(0),files=JSON.parse(new TextDecoder().decode(bytes.subarray(4,4+m)));if(!Object.hasOwn(files,id))throw Error('這一組檔案中沒有指定筆記。');
+  const [offset,size]=files[id],pdf=bytes.subarray(4+m+offset,4+m+offset+size);
+  const url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));const target=url+'#page='+page;
+  get('native').href=target;get('download').href=url;get('download').download=id+'.pdf';get('pdfFrame').src=target;
+  get('sourceTitle').textContent='第 '+id+' 課 · PDF 第 '+page+' 頁';document.title=get('sourceTitle').textContent+'｜量化研究圖譜';
+  get('gate').hidden=true;get('reader').hidden=false;
+ }catch(err){get('state').textContent=err.message;button.disabled=false;get('code').focus();}
+}
+get('unlock').addEventListener('submit',e=>{e.preventDefault();openAtlas(get('code').value.trim())});if(code)openAtlas(code);})();
+</script></body></html>
